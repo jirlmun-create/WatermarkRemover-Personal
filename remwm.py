@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+from typing import Optional, List, Dict, Any
 
 # Monkey-patch: cached_download was removed in huggingface_hub 0.24, add compatibility shim
 import huggingface_hub
@@ -32,40 +33,99 @@ except ImportError:
 def download_lama_model():
     """Download LaMA model using iopaint."""
     logger.info("Downloading LaMA model... (this may take a few minutes)")
-    print("Downloading LaMA model (~196MB)... Please wait.")
+    print("\n" + "="*60)
+    print("  Downloading LaMA model (~196MB)... Please wait.")
+    print("  This may take 5-10 minutes depending on your connection.")
+    print("="*60 + "\n")
 
-    result = subprocess.run(
-        [sys.executable, "-m", "iopaint", "download", "--model", "lama"],
-        capture_output=False,  # Show download progress
-        text=True
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "iopaint", "download", "--model", "lama"],
+            capture_output=False,  # Show download progress
+            text=True,
+            timeout=600  # 10 minute timeout
+        )
 
-    if result.returncode != 0:
-        logger.error("Failed to download LaMA model")
+        if result.returncode != 0:
+            logger.error("Failed to download LaMA model")
+            print("\n[ERROR] LaMA model download failed!")
+            print("Possible solutions:")
+            print("  1. Check your internet connection")
+            print("  2. Run: python\\python.exe -m iopaint download --model lama")
+            print("  3. Try running fix_lama.bat")
+            print("  4. Manually download from: https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt")
+            print(f"     and save to: {os.path.expanduser('~')}/.cache/torch/hub/checkpoints/big-lama.pt\n")
+            return False
+
+        logger.info("LaMA model downloaded successfully")
+        print("\n[SUCCESS] LaMA model downloaded!")
+        return True
+
+    except subprocess.TimeoutExpired:
+        logger.error("LaMA model download timeout")
+        print("\n[ERROR] Download timeout! Please check your internet connection and try again.")
         return False
-
-    logger.info("LaMA model downloaded successfully")
-    print("LaMA model downloaded!")
-    return True
+    except Exception as e:
+        logger.error(f"LaMA model download error: {e}")
+        print(f"\n[ERROR] Unexpected error during download: {e}")
+        return False
 
 
 def load_lama_model(device):
     """Load LaMA model, downloading if necessary."""
     try:
+        logger.info("Loading LaMA model...")
         return ModelManager(name="lama", device=device)
     except NotImplementedError as e:
         if "Unsupported model: lama" in str(e):
-            print("LaMA model not available, attempting to download...")
+            print("\n" + "="*60)
+            print("  LaMA model not found in cache!")
+            print("  Attempting automatic download...")
+            print("="*60)
             if download_lama_model():
                 # Re-import to refresh model registry
                 import importlib
                 import iopaint.model
                 importlib.reload(iopaint.model)
                 # Try again
-                return ModelManager(name="lama", device=device)
+                try:
+                    return ModelManager(name="lama", device=device)
+                except Exception as retry_error:
+                    logger.error(f"Failed to load LaMA model after download: {retry_error}")
+                    raise RuntimeError(
+                        "\n[ERROR] LaMA model download succeeded but loading failed!\n"
+                        "Possible solutions:\n"
+                        "  1. Try running fix_lama.bat\n"
+                        "  2. Restart the application\n"
+                        "  3. Manually run: python\\python.exe -m iopaint download --model lama\n"
+                    )
             else:
-                raise RuntimeError("Failed to download LaMA model. Please run manually: python\\python.exe -m iopaint download --model lama")
+                raise RuntimeError(
+                    "\n[ERROR] Failed to download LaMA model!\n"
+                    "Please try one of these solutions:\n"
+                    "  1. Run fix_lama.bat to re-install iopaint and download the model\n"
+                    "  2. Manually run: python\\python.exe -m iopaint download --model lama\n"
+                    "  3. Check your internet connection and firewall settings\n"
+                    "  4. Download manually from GitHub and place in the correct folder\n"
+                )
         raise
+    except ImportError as e:
+        logger.error(f"iopaint import error: {e}")
+        raise RuntimeError(
+            "\n[ERROR] iopaint package not found or not properly installed!\n"
+            "Please try:\n"
+            "  1. Run fix_lama.bat\n"
+            "  2. Or manually: python\\python.exe -m pip install iopaint\n"
+        )
+    except Exception as e:
+        logger.error(f"Unexpected error loading LaMA model: {e}")
+        raise RuntimeError(
+            f"\n[ERROR] Failed to load LaMA model: {e}\n"
+            "Please try:\n"
+            "  1. Run fix_lama.bat\n"
+            "  2. Check that you have enough disk space\n"
+            "  3. Restart the application\n"
+        )
 
 class TaskType(str, Enum):
     OPEN_VOCAB_DETECTION = "<OPEN_VOCABULARY_DETECTION>"
@@ -77,7 +137,7 @@ def identify(task_prompt: TaskType, image: MatLike, text_input: str, model: Flor
 
     prompt = task_prompt.value if text_input is None else task_prompt.value + text_input
     inputs = processor(text=prompt, images=image, return_tensors="pt")
-    inputs = {k: v.to(device) for k, v in inputs.items()}
+    inputs = {k: v.to(device).to(model.dtype) if k == "pixel_values" else v.to(device) for k, v in inputs.items()}
 
     generated_ids = model.generate(
         input_ids=inputs["input_ids"],
@@ -170,23 +230,21 @@ def process_image_with_lama(image: MatLike, mask: MatLike, model_manager: ModelM
     return result
 
 def make_region_transparent(image: Image.Image, mask: Image.Image):
-    image = image.convert("RGBA")
-    mask = mask.convert("L")
-    transparent_image = Image.new("RGBA", image.size)
-    for x in range(image.width):
-        for y in range(image.height):
-            if mask.getpixel((x, y)) > 0:
-                transparent_image.putpixel((x, y), (0, 0, 0, 0))
-            else:
-                transparent_image.putpixel((x, y), image.getpixel((x, y)))
-    return transparent_image
+    # Convert to NumPy arrays for extremely fast vectorized processing
+    image_rgba = np.array(image.convert("RGBA"))
+    mask_l = np.array(mask.convert("L"))
+    
+    # Set alpha to 0 where mask is > 0 (vectorized)
+    image_rgba[mask_l > 0, 3] = 0
+    
+    return Image.fromarray(image_rgba)
 
 def is_video_file(file_path):
     """Check if the file is a video based on its extension"""
     video_extensions = ['.mp4', '.avi', '.mov', '.mkv', '.flv', '.wmv', '.webm']
     return Path(file_path).suffix.lower() in video_extensions
 
-def process_video(input_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt="watermark", progress_offset=0, progress_scale=100):
+def process_video(input_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt="watermark", progress_offset=0, progress_scale=100, manual_mask_path=None, process_mode="auto", progress_callback=None, manual_range_start=0, manual_range_end=0, manual_range_active=False, manual_mask_ranges=None):
     """Process a video file by extracting frames, removing watermarks, and reconstructing the video"""
     cap = cv2.VideoCapture(str(input_path))
     if not cap.isOpened():
@@ -200,7 +258,7 @@ def process_video(input_path, output_path, florence_model, florence_processor, m
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     
     # Determine output format
-    if force_format:
+    if force_format and force_format != "None":
         output_format = force_format.upper()
     else:
         output_format = "MP4"  # Default to MP4 for videos
@@ -239,7 +297,38 @@ def process_video(input_path, output_path, florence_model, florence_processor, m
             pil_image = Image.fromarray(frame_rgb)
             
             # Get watermark mask
-            mask_image = get_watermark_mask(pil_image, florence_model, florence_processor, device, max_bbox_percent, detection_prompt)
+            mask_image = None
+            if process_mode in ['auto', 'hybrid']:
+                mask_image = get_watermark_mask(pil_image, florence_model, florence_processor, device, max_bbox_percent, detection_prompt)
+            
+            # Apply multi-range manual masks
+            if manual_mask_ranges and len(manual_mask_ranges) > 0:
+                for range_info in manual_mask_ranges:
+                    start_frame = range_info['start']
+                    end_frame = range_info['end'] if range_info['end'] > 0 else total_frames
+                    if start_frame <= frame_count <= end_frame:
+                        manual_mask = Image.open(range_info['path']).convert("L").resize(pil_image.size)
+                        if mask_image:
+                            mask_image = Image.fromarray(np.maximum(np.array(mask_image), np.array(manual_mask)))
+                        else:
+                            mask_image = manual_mask
+                        break  # Only apply the first matching range
+            elif manual_mask_path and os.path.exists(manual_mask_path):
+                # Legacy single mask mode
+                should_apply_manual = True
+                if manual_range_active:
+                    if not (manual_range_start <= frame_count <= manual_range_end):
+                        should_apply_manual = False
+
+                if should_apply_manual:
+                    manual_mask = Image.open(manual_mask_path).convert("L").resize(pil_image.size)
+                    if mask_image:
+                        mask_image = Image.fromarray(np.maximum(np.array(mask_image), np.array(manual_mask)))
+                    else:
+                        mask_image = manual_mask
+            
+            if mask_image is None:
+                mask_image = Image.new("L", pil_image.size, 0)
             
             # Process frame
             if transparent:
@@ -262,7 +351,9 @@ def process_video(input_path, output_path, florence_model, florence_processor, m
             pbar.update(1)
             local_progress = frame_count / total_frames
             progress = int(progress_offset + local_progress * progress_scale)
-            print(f"Processing frame {frame_count}/{total_frames}, overall_progress:{progress}%")
+            # print(f"Processing frame {frame_count}/{total_frames}, overall_progress:{progress}%")
+            if progress_callback:
+                progress_callback(progress)
     
     # Release resources
     cap.release()
@@ -312,7 +403,7 @@ def process_video(input_path, output_path, florence_model, florence_processor, m
     return output_file
 
 
-def process_video_two_pass(input_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt="watermark", detection_skip=1, fade_in_sec=0.0, fade_out_sec=0.0, progress_offset=0, progress_scale=100):
+def process_video_two_pass(input_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt="watermark", detection_skip=1, fade_in_sec=0.0, fade_out_sec=0.0, progress_offset=0, progress_scale=100, manual_mask_path=None, process_mode="auto", progress_callback=None, manual_range_start=0, manual_range_end=0, manual_range_active=False, manual_mask_ranges=None):
     """
     Two-pass video processing with frame skip detection and fade in/out handling.
 
@@ -340,7 +431,7 @@ def process_video_two_pass(input_path, output_path, florence_model, florence_pro
     logger.info(f"Two-pass processing: {total_frames} frames, skip={detection_skip}, fade_in={fade_in_frames}f, fade_out={fade_out_frames}f")
 
     # Determine output format
-    if force_format:
+    if force_format and force_format != "None":
         output_format = force_format.upper()
     else:
         output_format = "MP4"
@@ -373,9 +464,11 @@ def process_video_two_pass(input_path, output_path, florence_model, florence_pro
                     detections[frame_idx] = accepted_bboxes
 
             pbar.update(1)
-            local_progress = (pbar.n / len(detection_frames)) * 0.5  # Pass 1 = 0-50% local
+            local_progress = (pbar.n / len(detection_frames)) * 0.5
             progress = int(progress_offset + local_progress * progress_scale)
-            print(f"Pass 1: frame {frame_idx}/{total_frames}, overall_progress:{progress}%")
+            # print(f"Pass 1: frame {frame_idx}/{total_frames}, overall_progress:{progress}%")
+            if progress_callback:
+                progress_callback(progress)
 
     logger.info(f"Pass 1 complete: found watermarks in {len(detections)} detection points")
 
@@ -420,6 +513,34 @@ def process_video_two_pass(input_path, output_path, florence_model, florence_pro
     # Reset video to beginning
     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
+    # Pre-calculate manual masks (multi-range support)
+    cached_manual_mask_ranges = []
+    if manual_mask_ranges and len(manual_mask_ranges) > 0 and process_mode in ['manual', 'hybrid']:
+        logger.info(f"Loading {len(manual_mask_ranges)} range-specific masks...")
+        for idx, range_info in enumerate(manual_mask_ranges):
+            try:
+                mask_path = range_info['path']
+                if os.path.exists(mask_path):
+                    manual_mask = Image.open(mask_path).convert("L").resize((width, height))
+                    cached_manual_mask_ranges.append({
+                        'data': np.array(manual_mask),
+                        'start': range_info['start'],
+                        'end': range_info['end'] if range_info['end'] > 0 else total_frames
+                    })
+                    logger.info(f"Range {idx+1}: frames {range_info['start']}-{cached_manual_mask_ranges[-1]['end']}")
+            except Exception as e:
+                logger.error(f"Failed to load range {idx+1} mask: {e}")
+    else:
+        # Legacy single mask mode
+        cached_manual_mask_data = None
+        if manual_mask_path and os.path.exists(manual_mask_path) and process_mode in ['manual', 'hybrid']:
+            try:
+                manual_mask = Image.open(manual_mask_path).convert("L").resize((width, height))
+                cached_manual_mask_data = np.array(manual_mask)
+                logger.info("Manual mask pre-loaded and cached for optimized video processing.")
+            except Exception as e:
+                logger.error(f"Failed to load manual mask: {e}")
+
     with tqdm.tqdm(total=total_frames, desc="Pass 2: Inpainting") as pbar:
         frame_idx = 0
         while cap.isOpened():
@@ -427,38 +548,68 @@ def process_video_two_pass(input_path, output_path, florence_model, florence_pro
             if not ret:
                 break
 
-            if frame_idx in frame_masks:
+            # Combine auto-detected mask and manual mask
+            mask_image = Image.new("L", (width, height), 0)
+            draw = ImageDraw.Draw(mask_image)
+            has_mask = False
+            
+            if frame_idx in frame_masks and process_mode in ['auto', 'hybrid']:
+                for bbox in frame_masks[frame_idx]:
+                    draw.rectangle(bbox, fill=255)
+                    has_mask = True
+            
+            # Apply multi-range manual masks
+            if cached_manual_mask_ranges:
+                mask_data = np.array(mask_image)
+                for range_info in cached_manual_mask_ranges:
+                    if range_info['start'] <= frame_idx <= range_info['end']:
+                        # Apply this range's mask
+                        mask_data = np.maximum(mask_data, range_info['data'])
+                        has_mask = True
+                mask_image = Image.fromarray(mask_data)
+            elif 'cached_manual_mask_data' in locals() and cached_manual_mask_data is not None:
+                # Legacy single mask mode
+                should_apply_manual = True
+                if manual_range_active:
+                    # Fix: handle open-ended range (manual_range_end = 0)
+                    end_val = manual_range_end if manual_range_end > 0 else total_frames
+                    if not (manual_range_start <= frame_idx <= end_val):
+                        should_apply_manual = False
+
+                if should_apply_manual:
+                    mask_data = np.array(mask_image)
+                    # Apply logical OR (maximum) with cached data
+                    mask_image = Image.fromarray(np.maximum(mask_data, cached_manual_mask_data))
+                    if np.any(cached_manual_mask_data > 0):
+                        has_mask = True
+            
+            if has_mask:
                 # This frame needs inpainting
                 pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-
-                # Create mask from bboxes
-                mask = Image.new("L", pil_image.size, 0)
-                draw = ImageDraw.Draw(mask)
-                for bbox in frame_masks[frame_idx]:
-                    x1, y1, x2, y2 = bbox
-                    draw.rectangle([x1, y1, x2, y2], fill=255)
-
+                
                 # Apply inpainting or transparency
                 if transparent:
-                    result_image = make_region_transparent(pil_image, mask)
+                    result_image = make_region_transparent(pil_image, mask_image)
                     background = Image.new("RGB", result_image.size, (255, 255, 255))
                     background.paste(result_image, mask=result_image.split()[3])
                     result_image = background
                 else:
-                    lama_result = process_image_with_lama(np.array(pil_image), np.array(mask), model_manager)
+                    lama_result = process_image_with_lama(np.array(pil_image), np.array(mask_image), model_manager)
                     result_image = Image.fromarray(cv2.cvtColor(lama_result, cv2.COLOR_BGR2RGB))
 
                 frame_result = cv2.cvtColor(np.array(result_image), cv2.COLOR_RGB2BGR)
             else:
-                # No watermark detected for this frame, copy original
+                # No watermark for this frame, copy original
                 frame_result = frame
 
             out.write(frame_result)
             frame_idx += 1
             pbar.update(1)
-            local_progress = 0.5 + (frame_idx / total_frames) * 0.5  # Pass 2 = 50-100% local
+            local_progress = 0.5 + (frame_idx / total_frames) * 0.5
             progress = int(progress_offset + local_progress * progress_scale)
-            print(f"Pass 2: frame {frame_idx}/{total_frames}, overall_progress:{progress}%")
+            # print(f"Pass 2: frame {frame_idx}/{total_frames}, overall_progress:{progress}%")
+            if progress_callback:
+                progress_callback(progress)
 
     cap.release()
     out.release()
@@ -500,7 +651,7 @@ def process_video_two_pass(input_path, output_path, florence_model, florence_pro
     return output_file
 
 
-def handle_one(image_path: Path, output_path: Path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt="watermark", detection_skip=1, fade_in=0.0, fade_out=0.0, progress_offset=0, progress_scale=100):
+def handle_one(image_path: Path, output_path: Path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt="watermark", detection_skip=1, fade_in=0.0, fade_out=0.0, progress_offset=0, progress_scale=100, manual_mask_path=None, process_mode="auto", progress_callback=None, manual_range_start=0, manual_range_end=0, manual_range_active=False, manual_mask_ranges=None):
     # SAFETY: Never overwrite the input file
     if image_path.resolve() == output_path.resolve():
         logger.error(f"Cannot overwrite input file: {image_path}. Choose a different output path.")
@@ -516,13 +667,26 @@ def handle_one(image_path: Path, output_path: Path, florence_model, florence_pro
         # Use two-pass if detection_skip > 1 or fade handling is needed
         use_two_pass = detection_skip > 1 or fade_in > 0 or fade_out > 0
         if use_two_pass:
-            return process_video_two_pass(image_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt, detection_skip, fade_in, fade_out, progress_offset, progress_scale)
+            return process_video_two_pass(image_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt, detection_skip, fade_in, fade_out, progress_offset, progress_scale, manual_mask_path, process_mode, progress_callback, manual_range_start=manual_range_start, manual_range_end=manual_range_end, manual_range_active=manual_range_active, manual_mask_ranges=manual_mask_ranges)
         else:
-            return process_video(image_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt, progress_offset, progress_scale)
+            return process_video(image_path, output_path, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, detection_prompt, progress_offset, progress_scale, manual_mask_path, process_mode, progress_callback, manual_range_start=manual_range_start, manual_range_end=manual_range_end, manual_range_active=manual_range_active, manual_mask_ranges=manual_mask_ranges)
 
     # Process image
     image = Image.open(image_path).convert("RGB")
-    mask_image = get_watermark_mask(image, florence_model, florence_processor, device, max_bbox_percent, detection_prompt)
+    
+    mask_image = None
+    if process_mode in ['auto', 'hybrid']:
+        mask_image = get_watermark_mask(image, florence_model, florence_processor, device, max_bbox_percent, detection_prompt)
+
+    if manual_mask_path and os.path.exists(manual_mask_path):
+        manual_mask = Image.open(manual_mask_path).convert("L").resize(image.size)
+        if mask_image:
+            mask_image = Image.fromarray(np.maximum(np.array(mask_image), np.array(manual_mask)))
+        else:
+            mask_image = manual_mask
+            
+    if mask_image is None:
+        mask_image = Image.new("L", image.size, 0)
 
     if transparent:
         result_image = make_region_transparent(image, mask_image)
@@ -567,7 +731,9 @@ def handle_one(image_path: Path, output_path: Path, florence_model, florence_pro
 @click.option("--detection-skip", default=1, type=int, help="Detect watermarks every N frames for videos (1-10). Higher = faster but may miss brief watermarks.")
 @click.option("--fade-in", default=0.0, type=float, help="Extend mask backwards by N seconds to handle fade-in watermarks.")
 @click.option("--fade-out", default=0.0, type=float, help="Extend mask forwards by N seconds to handle fade-out watermarks.")
-def main(input_path: str, output_path: str, preview: bool, overwrite: bool, transparent: bool, max_bbox_percent: float, force_format: str, detection_prompt: str, detection_skip: int, fade_in: float, fade_out: float):
+@click.option("--manual-mask-path", type=click.Path(exists=True), default=None, help="Path to a manual mask image (e.g., PNG) to be combined with AI detection.")
+@click.option("--process-mode", type=click.Choice(["auto", "manual", "hybrid"], case_sensitive=False), default="auto", help="Processing mode: 'auto' for AI detection, 'manual' for user-provided mask, 'hybrid' for both.")
+def main(input_path: str, output_path: str, preview: bool, overwrite: bool, transparent: bool, max_bbox_percent: float, force_format: str, detection_prompt: str, detection_skip: int, fade_in: float, fade_out: float, manual_mask_path: Optional[str], process_mode: str):
     # Input validation
     if detection_skip < 1 or detection_skip > 10:
         logger.warning(f"detection_skip must be 1-10, got {detection_skip}. Using 1.")
@@ -587,7 +753,18 @@ def main(input_path: str, output_path: str, preview: bool, overwrite: bool, tran
         import random
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        florence_model = Florence2ForConditionalGeneration.from_pretrained("florence-community/Florence-2-large").to(device).eval()
+        # Optimized dtype selection for Florence-2
+        torch_dtype = torch.float32
+        if device == "cuda":
+            # Use bfloat16 if supported (faster/less memory), else float16
+            torch_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            logger.info(f"Using {torch_dtype} for Florence-2 on {device}")
+        
+        florence_model = Florence2ForConditionalGeneration.from_pretrained(
+            "florence-community/Florence-2-large",
+            torch_dtype=torch_dtype
+        )
+        florence_model = florence_model.to(device).eval()
         florence_processor = AutoProcessor.from_pretrained("florence-community/Florence-2-large")
 
         # Get sample image from input
@@ -658,7 +835,18 @@ def main(input_path: str, output_path: str, preview: bool, overwrite: bool, tran
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Using device: {device}")
-    florence_model = Florence2ForConditionalGeneration.from_pretrained("florence-community/Florence-2-large").to(device).eval()
+    
+    # Optimized dtype selection for Florence-2
+    torch_dtype = torch.float32
+    if device == "cuda":
+        torch_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        logger.info(f"Using {torch_dtype} for Florence-2 on {device}")
+
+    florence_model = Florence2ForConditionalGeneration.from_pretrained(
+        "florence-community/Florence-2-large",
+        torch_dtype=torch_dtype
+    )
+    florence_model = florence_model.to(device).eval()
     florence_processor = AutoProcessor.from_pretrained("florence-community/Florence-2-large")
     logger.info("Florence-2 Model loaded")
 
@@ -683,7 +871,7 @@ def main(input_path: str, output_path: str, preview: bool, overwrite: bool, tran
             # Calculate progress range for this file
             progress_offset = int(idx / total_files * 100)
             progress_scale = int(100 / total_files)
-            handle_one(file_path, output_file, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt, detection_skip, fade_in, fade_out, progress_offset, progress_scale)
+            handle_one(file_path, output_file, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt, detection_skip, fade_in, fade_out, progress_offset, progress_scale, manual_mask_path, process_mode)
     else:
         # Single file mode - if output is a directory, construct file path
         if output_path.is_dir():
@@ -698,7 +886,7 @@ def main(input_path: str, output_path: str, preview: bool, overwrite: bool, tran
             else:
                 output_file = output_file.with_suffix(".mp4")  # Default to mp4
 
-        handle_one(input_path, output_file, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt, detection_skip, fade_in, fade_out)
+        handle_one(input_path, output_file, florence_model, florence_processor, model_manager, device, transparent, max_bbox_percent, force_format, overwrite, detection_prompt, detection_skip, fade_in, fade_out, manual_mask_path=manual_mask_path, process_mode=process_mode)
         print(f"input_path:{input_path}, output_path:{output_file}, overall_progress:100")
 
 if __name__ == "__main__":

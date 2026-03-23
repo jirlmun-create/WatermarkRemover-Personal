@@ -1,0 +1,37 @@
+{
+    "input_path": "H:\\내 드라이브\\블로그시리즈프로젝트\\시즌3\\에피소드2\\숏츠1\\19700121_2145_69bbf3a5f67c8191acbce2fe20691271.mp4",
+    "output_path": "H:\\내 드라이브\\블로그시리즈프로젝트\\시즌3\\에피소드2\\숏츠1\\로고삭제폴더",
+    "overwrite": false,
+    "transparent": false,
+    "max_bbox_percent": "100",
+    "force_format": "None",
+    "mode": "single",
+    "detection_prompt": "watermark",
+    "detection_skip": 1,
+    "fade_in": 0,
+    "fade_out": 0,
+    "process_mode": "manual",
+    "manual_ranges": [
+        {
+            "start": 2,
+            "end": 113,
+            "hasMask": true
+        },
+        {
+            "start": 115,
+            "end": 227,
+            "hasMask": true
+        },
+        {
+            "start": 229,
+            "end": 276,
+            "hasMask": true
+        }
+    ],
+    "current_range_index": 2,
+    "theme": "brainrot",
+    "lang": "ko",
+    "manual_range_start": 0,
+    "manual_range_end": 0,
+    "manual_range_active": false
+}

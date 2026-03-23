@@ -53,3 +53,7 @@ Thumbs.db
 *.safetensors
 .cache/
 huggingface/
+nul
+python/
+__pycache__/
+

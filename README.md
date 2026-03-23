@@ -157,6 +157,42 @@ This project is licensed under the MIT License. See the [LICENSE](LICENSE) file 
 
 ---
 
+## Troubleshooting
+
+### LaMA Model Download Issues
+
+If you encounter errors like "Failed to download LaMA model" or "iopaint not found":
+
+**Windows:**
+```powershell
+# Run the fix script
+.\fix_lama.bat
+```
+
+**Manual Fix:**
+1. Reinstall iopaint:
+   ```bash
+   python\python.exe -m pip install iopaint --force-reinstall
+   ```
+
+2. Download LaMA model manually:
+   ```bash
+   python\python.exe -m iopaint download --model lama
+   ```
+
+3. If that fails, download directly from [GitHub](https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt) and save to:
+   - Windows: `%USERPROFILE%\.cache\torch\hub\checkpoints\big-lama.pt`
+   - Linux/macOS: `~/.cache/torch/hub/checkpoints/big-lama.pt`
+
+### Common Issues
+
+- **"iopaint not found"**: Run `fix_lama.bat` or reinstall with `pip install iopaint`
+- **"CUDA out of memory"**: Use a smaller image or disable GPU in settings
+- **Video has no audio**: Install FFmpeg (see Optional section above)
+- **Slow processing**: Enable GPU acceleration by installing CUDA toolkit
+
+---
+
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=D-Ogi/WatermarkRemover-AI&type=date&legend=top-left)](https://www.star-history.com/#D-Ogi/WatermarkRemover-AI&type=date&legend=top-left)

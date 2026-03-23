@@ -38,6 +38,13 @@
       "webp": "WEBP (Modern)",
       "mp4": "MP4 (Video)",
       "avi": "AVI (Video)"
+    },
+    "process_mode": {
+      "label": "Removal Mode",
+      "auto": "🤖 AI Auto",
+      "manual": "🎨 Manual Mask",
+      "hybrid": "⚙️ Hybrid",
+      "tooltip": "Choose AI detection, manual drawing, or a combination (Hybrid)."
     }
   },
   "video_settings": {

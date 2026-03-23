@@ -219,21 +219,33 @@
                 </div>
 
                 <!-- Detection Prompt -->
-                <div class="space-y-1">
+                <div class="space-y-1 relative" x-data="{ open: false }">
                     <label class="text-[10px] text-gray-500 uppercase cursor-help" :data-tooltip="t.settings?.detection_prompt?.tooltip || ''" x-text="t.settings?.detection_prompt?.label || 'Detection Prompt'"></label>
-                    <input type="text" x-model="detectionPrompt" list="prompt-suggestions" @change="saveConfigDebounced()"
-                           :placeholder="t.settings?.detection_prompt?.placeholder || 'watermark'"
-                           class="w-full bg-black border border-white/20 text-white text-sm rounded-lg p-2.5 focus:border-neon-cyan outline-none font-mono">
-                    <datalist id="prompt-suggestions">
-                        <option value="watermark">
-                        <option value="watermark logo">
-                        <option value="watermark Sora logo">
-                        <option value="watermark text">
-                        <option value="Getty Images">
-                        <option value="Shutterstock">
-                        <option value="Adobe Stock">
-                        <option value="iStock">
-                    </datalist>
+                    <div class="relative">
+                        <input type="text" x-model="detectionPrompt" 
+                               @focus="open = true"
+                               @input="userInputStarted = true; open = true" 
+                               @click.away="open = false"
+                               @change="saveConfigDebounced()"
+                               :placeholder="t.settings?.detection_prompt?.placeholder || 'watermark'"
+                               class="w-full bg-black border border-white/20 text-white text-sm rounded-lg p-2.5 pr-8 focus:border-neon-cyan outline-none font-mono">
+                        <button type="button" @click="open = !open" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors">
+                            <i class="fas fa-chevron-down text-[10px]"></i>
+                        </button>
+                    </div>
+                    
+                    <!-- Custom Dropdown -->
+                    <div x-show="open" 
+                         x-transition:enter="transition ease-out duration-200"
+                         x-transition:enter-start="opacity-0 transform scale-95"
+                         x-transition:enter-end="opacity-100 transform scale-100"
+                         class="absolute z-50 w-full mt-1 bg-[#050505] border border-white/20 rounded-lg shadow-2xl overflow-hidden max-h-60 overflow-y-auto backdrop-blur-xl">
+                        <template x-for="suggestion in promptSuggestions">
+                            <div @click="detectionPrompt = suggestion; open = false; saveConfigDebounced(); $dispatch('input')"
+                                 class="px-4 py-2.5 text-sm hover:bg-neon-cyan/20 cursor-pointer transition-colors border-b border-white/5 last:border-0 font-mono text-gray-300"
+                                 x-text="suggestion"></div>
+                        </template>
+                    </div>
                 </div>
 
                 <!-- PREVIEW BUTTON -->
@@ -251,37 +263,179 @@
                         <span>🎬</span> <span x-text="t.video_settings?.title || 'Video Settings'"></span>
                     </div>
 
-                    <!-- Detection Skip Slider -->
-                    <div class="space-y-1">
-                        <div class="flex justify-between text-xs font-mono">
-                            <span class="text-purple-300" x-text="t.video_settings?.detection_skip?.label || 'Detection Skip'"></span>
-                            <span x-text="detectionSkip + ' ' + (t.video_settings?.detection_skip?.unit || 'frames')"></span>
-                        </div>
-                        <input type="range" min="1" max="10" x-model="detectionSkip" @change="saveConfigDebounced()"
-                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
-                        <div class="text-[9px] text-gray-500" x-text="t.video_settings?.detection_skip?.hint || ''"></div>
+                    <!-- Process Tabs -->
+                    <div class="flex gap-1 mb-4 p-1 bg-gray-800/50 rounded-xl border border-gray-700/50">
+                        <button @click="processMode = 'auto'" 
+                                :class="processMode === 'auto' ? 'bg-purple-600 text-white shadow-lg' : 'hover:bg-gray-700 text-gray-400'"
+                                class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition-all duration-300">
+                            🤖 AI 자동
+                        </button>
+                        <button @click="processMode = 'manual'; $nextTick(() => initManualCanvas())"
+                                :class="processMode === 'manual' ? 'bg-pink-600 text-white shadow-lg' : 'hover:bg-gray-700 text-gray-400'"
+                                class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition-all duration-300">
+                            🖌️ 수동
+                        </button>
+                        <button @click="processMode = 'hybrid'; $nextTick(() => initManualCanvas())"
+                                :class="processMode === 'hybrid' ? 'bg-indigo-600 text-white shadow-lg' : 'hover:bg-gray-700 text-gray-400'"
+                                class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition-all duration-300">
+                            ⚙️ 하이브리드
+                        </button>
                     </div>
 
-                    <!-- Fade In Slider -->
-                    <div class="space-y-1">
-                        <div class="flex justify-between text-xs font-mono">
-                            <span class="text-purple-300" x-text="t.video_settings?.fade_in?.label || 'Fade In'"></span>
-                            <span x-text="fadeIn + 's'"></span>
+                    <!-- AI Auto / Hybrid Mode Settings -->
+                    <div x-show="processMode === 'auto' || processMode === 'hybrid'" x-transition:enter="duration-300">
+                        <div class="space-y-4">
+                            <!-- Detection Prompt -->
+                            <div class="space-y-1 relative" x-data="{ open: false }">
+                                <label class="block text-purple-300 text-xs font-bold mb-2" x-text="t.detection_prompt || 'Detection Prompt'"></label>
+                                <div class="relative">
+                                    <input type="text" x-model="detectionPrompt" 
+                                           @focus="open = true"
+                                           @input="userInputStarted = true; open = true" 
+                                           @click.away="open = false"
+                                           @change="saveConfigDebounced()"
+                                           class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 pr-8 text-sm focus:outline-none focus:border-purple-500 transition-colors font-mono">
+                                    <button type="button" @click="open = !open" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors">
+                                        <i class="fas fa-chevron-down text-[10px]"></i>
+                                    </button>
+                                </div>
+                                
+                                <!-- Custom Dropdown -->
+                                <div x-show="open" 
+                                     x-transition:enter="transition ease-out duration-200"
+                                     x-transition:enter-start="opacity-0 transform scale-95"
+                                     x-transition:enter-end="opacity-100 transform scale-100"
+                                     class="absolute z-50 w-full mt-1 bg-black border border-purple-500/30 rounded-lg shadow-2xl overflow-hidden max-h-40 overflow-y-auto backdrop-blur-xl">
+                                    <template x-for="suggestion in promptSuggestions">
+                                        <div @click="detectionPrompt = suggestion; open = false; saveConfigDebounced(); $dispatch('input')"
+                                             class="px-4 py-2 text-xs hover:bg-purple-600/30 cursor-pointer transition-colors border-b border-white/5 last:border-0 font-mono text-gray-300"
+                                             x-text="suggestion"></div>
+                                    </template>
+                                </div>
+                                <div class="text-[9px] text-gray-500 mt-1" x-text="t.detection_hint || 'Separate by commas (e.g. watermark, logo)'"></div>
+                            </div>
                         </div>
-                        <input type="range" min="0" max="2" step="0.1" x-model="fadeIn" @change="saveConfigDebounced()"
-                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
-                        <div class="text-[9px] text-gray-500" x-text="t.video_settings?.fade_in?.hint || ''"></div>
+                        <div class="space-y-4">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-purple-300" x-text="t.video_settings?.detection_skip?.label || 'Detection Skip'"></span>
+                                <span x-text="detectionSkip + ' ' + (t.video_settings?.detection_skip?.unit || 'frames')"></span>
+                            </div>
+                            <input type="range" min="1" max="30" step="1" x-model.number="detectionSkip" @change="saveConfigDebounced()"
+                                   class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
+                            <div class="text-[9px] text-gray-500" x-text="t.video_settings?.detection_skip?.hint || ''"></div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 mt-4">
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-1">
+                                    <span class="text-purple-300" x-text="t.video_settings?.fade_in?.label || 'Fade In'"></span>
+                                    <span x-text="fadeIn + 's'"></span>
+                                </div>
+                                <input type="range" min="0" max="10" step="0.5" x-model="fadeIn" @change="saveConfigDebounced()"
+                                       class="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[10px] mb-1">
+                                    <span class="text-purple-300" x-text="t.video_settings?.fade_out?.label || 'Fade Out'"></span>
+                                    <span x-text="fadeOut + 's'"></span>
+                                </div>
+                                <input type="range" min="0" max="10" step="0.5" x-model="fadeOut" @change="saveConfigDebounced()"
+                                       class="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Fade Out Slider -->
-                    <div class="space-y-1">
-                        <div class="flex justify-between text-xs font-mono">
-                            <span class="text-purple-300" x-text="t.video_settings?.fade_out?.label || 'Fade Out'"></span>
-                            <span x-text="fadeOut + 's'"></span>
+                    <!-- Manual / Hybrid Mask Mode Setting -->
+                    <div x-show="processMode === 'manual' || processMode === 'hybrid'" x-transition:enter="duration-300" class="space-y-4">
+                        <div class="p-3 bg-gray-900/50 rounded-xl border border-pink-500/30">
+                            <p class="text-[10px] text-pink-300 mb-2 font-bold">💡 미리보기 이미지에 직접 지울 부분을 칠하세요!</p>
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="text-[10px] text-gray-400">📏 브러시 크기:</span>
+                                <input type="range" min="5" max="100" x-model="brushSize"
+                                       class="flex-1 h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-pink-500">
+                                <span class="text-[10px] text-pink-400 font-bold" x-text="brushSize + 'px'"></span>
+                            </div>
+                            <div class="flex gap-2">
+                                <button @click="clearManualMask()"
+                                        class="flex-1 py-1 px-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded-lg border border-gray-700 transition-all">
+                                    🧹 전체 지우기
+                                </button>
+                                <button @click="undoManualMask()"
+                                        class="flex-1 py-1 px-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded-lg border border-gray-700 transition-all">
+                                    ↩️ 되돌리기
+                                </button>
+                            </div>
                         </div>
-                        <input type="range" min="0" max="2" step="0.1" x-model="fadeOut" @change="saveConfigDebounced()"
-                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
-                        <div class="text-[9px] text-gray-500" x-text="t.video_settings?.fade_out?.hint || ''"></div>
+                    </div>
+                </div>
+
+                <!-- 🎯 MULTI-RANGE SECTION (Always visible when manual/hybrid mode) -->
+                <div x-show="processMode === 'manual' || processMode === 'hybrid'"
+                     x-transition:enter="transition ease-out duration-300"
+                     x-transition:enter-start="opacity-0 transform scale-95"
+                     x-transition:enter-end="opacity-100 transform scale-100"
+                     class="space-y-3 p-4 bg-gradient-to-br from-pink-900/30 to-purple-900/30 rounded-xl border-2 border-pink-500/50 shadow-lg">
+
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg">⏱️</span>
+                            <span class="text-sm font-black text-pink-300 uppercase tracking-wide">구간별 마스크</span>
+                        </div>
+                        <button @click="addNewRange()"
+                                class="px-3 py-2 bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold rounded-lg shadow-md transition-all hover:scale-105 active:scale-95">
+                            ➕ 구간 추가
+                        </button>
+                    </div>
+
+                    <!-- Range List -->
+                    <div x-show="manualRanges.length > 0" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        <template x-for="(range, idx) in manualRanges" :key="idx">
+                            <div class="bg-black/40 border border-pink-400/30 rounded-lg p-3 space-y-2 hover:border-pink-400/60 transition-all">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs text-pink-300 font-bold" x-text="'🎬 구간 ' + (idx + 1)"></span>
+                                    <div class="flex gap-1">
+                                        <button @click="editRange(idx)"
+                                                :class="currentRangeIndex === idx ? 'bg-pink-500 shadow-lg' : 'bg-gray-700 hover:bg-gray-600'"
+                                                class="text-[10px] px-3 py-1 text-white rounded-md transition-all font-semibold">
+                                            <span x-text="currentRangeIndex === idx ? '✓ 편집중' : '✏️ 편집'"></span>
+                                        </button>
+                                        <button @click="deleteRange(idx)"
+                                                class="text-[10px] px-2 py-1 bg-red-600 hover:bg-red-500 text-white rounded-md transition-all">
+                                            🗑️
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="text-[9px] text-gray-400 block mb-1">시작 프레임</label>
+                                        <input type="number" x-model.number="range.start"
+                                               @change="saveConfigDebounced()"
+                                               class="w-full bg-black/50 border border-white/20 rounded-md p-2 text-xs text-neon-cyan outline-none focus:border-pink-400 transition-all">
+                                    </div>
+                                    <div>
+                                        <label class="text-[9px] text-gray-400 block mb-1">종료 (0=끝)</label>
+                                        <input type="number" x-model.number="range.end"
+                                               @change="saveConfigDebounced()"
+                                               class="w-full bg-black/50 border border-white/20 rounded-md p-2 text-xs text-neon-cyan outline-none focus:border-pink-400 transition-all">
+                                    </div>
+                                </div>
+                                <div class="text-[9px] flex items-center gap-1 pt-1">
+                                    <span x-show="range.maskData" class="text-green-400">✅ 마스크 저장됨</span>
+                                    <span x-show="!range.maskData" class="text-yellow-400">⚠️ 마스크 미설정 - 편집 버튼을 누르고 프리뷰에서 그리세요</span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="manualRanges.length === 0"
+                         class="text-[10px] text-gray-400 text-center py-4 border-2 border-dashed border-gray-600 rounded-lg">
+                        <p class="mb-1">📌 아직 구간이 없습니다</p>
+                        <p>"➕ 구간 추가" 버튼을 눌러 시작하세요</p>
+                    </div>
+
+                    <div x-show="currentRangeIndex >= 0"
+                         class="text-[10px] text-pink-300 font-bold text-center py-2 bg-pink-500/20 rounded-lg border border-pink-400/40">
+                        💡 현재 <span x-text="'구간 ' + (currentRangeIndex + 1)"></span> 편집중 - 프리뷰에서 마스크를 그리세요!
                     </div>
                 </div>
 
@@ -432,9 +586,20 @@
                     </div>
 
                     <!-- Preview Image -->
-                    <div class="bg-black rounded-xl overflow-hidden mb-4 flex items-center justify-center min-h-[200px]">
+                    <div class="relative overflow-hidden rounded-xl bg-black shadow-2xl group min-h-[400px] flex items-center justify-center border border-gray-800">
                         <template x-if="previewImage">
-                            <img :src="'data:image/png;base64,' + previewImage" class="max-w-full max-h-[400px] object-contain">
+                            <div class="relative max-w-full max-h-[600px] inline-flex transition-transform duration-500 group-hover:scale-[1.02]">
+                                <img id="previewImgEl" :src="previewImage" class="max-w-full max-h-[600px] block" @load="initManualCanvas()">
+                                <!-- Canvas for Manual Masking -->
+                                <div x-show="(processMode === 'manual' || processMode === 'hybrid')" 
+                                     class="absolute inset-0 z-20 cursor-crosshair"
+                                     @mousedown="startDrawing($event)"
+                                     @mousemove="draw($event)"
+                                     @mouseup="stopDrawing()"
+                                     @mouseleave="stopDrawing()">
+                                    <canvas id="maskCanvas" class="w-full h-full pointer-events-none opacity-60"></canvas>
+                                </div>
+                            </div>
                         </template>
                         <template x-if="!previewImage && previewLoading">
                             <div class="text-center">
@@ -468,6 +633,99 @@
                         </div>
                     </div>
 
+                    <!-- Current Range Info (Manual/Hybrid mode) -->
+                    <div x-show="(processMode === 'manual' || processMode === 'hybrid') && currentRangeIndex >= 0"
+                         class="mb-4 p-3 bg-pink-900/20 border border-pink-500/50 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-xs text-pink-300 font-bold">🎬 편집중: </span>
+                                <span class="text-xs text-white font-bold" x-text="'구간 ' + (currentRangeIndex + 1)"></span>
+                            </div>
+                            <div class="text-[10px] text-gray-400">
+                                <span>프레임 </span>
+                                <span class="text-neon-cyan" x-text="manualRanges[currentRangeIndex]?.start || 0"></span>
+                                <span> ~ </span>
+                                <span class="text-neon-cyan" x-text="(manualRanges[currentRangeIndex]?.end || 0) === 0 ? '끝' : manualRanges[currentRangeIndex]?.end"></span>
+                            </div>
+                        </div>
+                        <div class="mt-2 text-[10px] text-pink-300">
+                            💡 이미지에 직접 그리면 이 구간의 마스크가 저장됩니다
+                        </div>
+                    </div>
+
+                    <!-- Video Player Controls (if video) -->
+                    <div x-show="videoInfo" class="mb-4 space-y-3">
+                        <!-- Frame Info -->
+                        <div class="flex items-center justify-between p-3 bg-purple-900/20 border border-purple-500/50 rounded-lg">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs text-purple-300 font-bold">📽️ 프레임:</span>
+                                <span class="text-lg text-white font-bold font-mono" x-text="currentFrame"></span>
+                                <span class="text-xs text-gray-400">/ <span x-text="videoInfo?.total_frames || 0"></span></span>
+                            </div>
+                            <div class="text-xs text-gray-400">
+                                <span x-text="videoInfo ? (currentFrame / videoInfo.fps).toFixed(2) : '0'"></span>s
+                                <span class="mx-1">|</span>
+                                <span x-text="videoInfo ? videoInfo.fps.toFixed(2) : '0'"></span> FPS
+                            </div>
+                        </div>
+
+                        <!-- Timeline Slider -->
+                        <div class="space-y-2">
+                            <input type="range"
+                                   x-model.number="currentFrame"
+                                   @input="stopVideo(); jumpToFrame(parseInt($el.value))"
+                                   :min="0"
+                                   :max="(videoInfo?.total_frames || 1) - 1"
+                                   class="w-full h-3 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500 slider">
+                            <div class="flex justify-between text-[10px] text-gray-500">
+                                <span>0:00</span>
+                                <span x-text="videoInfo ? (videoInfo.duration).toFixed(2) + 's' : '0:00'"></span>
+                            </div>
+                        </div>
+
+                        <!-- Playback Controls -->
+                        <div class="flex items-center gap-2">
+                            <button @click="prevFrame()" :disabled="currentFrame === 0 || previewLoading"
+                                    class="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-bold transition-all disabled:opacity-30">
+                                ⏮️
+                            </button>
+                            <button @click="isPlaying ? stopVideo() : playVideo()" :disabled="previewLoading"
+                                    class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-bold transition-all disabled:opacity-50">
+                                <span x-text="isPlaying ? '⏸️ 정지' : '▶️ 재생'"></span>
+                            </button>
+                            <button @click="nextFrame()" :disabled="currentFrame >= (videoInfo?.total_frames - 1) || previewLoading"
+                                    class="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-bold transition-all disabled:opacity-30">
+                                ⏭️
+                            </button>
+
+                            <!-- Frame Jump -->
+                            <div class="flex-1 flex items-center gap-2">
+                                <input type="number"
+                                       :value="currentFrame"
+                                       @keydown.enter="jumpToFrame(parseInt($el.value))"
+                                       :max="videoInfo?.total_frames - 1"
+                                       min="0"
+                                       class="w-24 bg-black/50 border border-white/20 rounded-md p-2 text-xs text-center text-neon-cyan outline-none focus:border-purple-400">
+                                <button @click="jumpToFrame(parseInt($el.previousElementSibling.value))" :disabled="previewLoading"
+                                        class="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white text-xs rounded-lg transition-all disabled:opacity-50">
+                                    이동
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Range Set Buttons (if editing range) -->
+                        <div x-show="currentRangeIndex >= 0" class="flex gap-2">
+                            <button @click="setRangeStart()"
+                                    class="flex-1 px-3 py-2 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg font-bold transition-all">
+                                📍 시작점 설정 (프레임 <span x-text="currentFrame"></span>)
+                            </button>
+                            <button @click="setRangeEnd()"
+                                    class="flex-1 px-3 py-2 bg-red-600 hover:bg-red-500 text-white text-sm rounded-lg font-bold transition-all">
+                                🏁 종료점 설정 (프레임 <span x-text="currentFrame"></span>)
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Detections List -->
                     <template x-if="previewDetections.length > 0">
                         <div class="space-y-2 mb-4">
@@ -487,9 +745,9 @@
                     <div class="flex gap-3 justify-end">
                         <button @click="runPreview()" :disabled="previewLoading"
                                 class="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg font-bold transition-all disabled:opacity-50">
-                            <span x-text="previewLoading ? (t.preview_modal?.loading || 'Loading...') : (t.buttons?.try_again || '🔄 Try Again')"></span>
+                            <span x-text="previewLoading ? (t.buttons?.preview_loading || 'Loading...') : (t.buttons?.try_again || '🔄 Try Again')"></span>
                         </button>
-                        <button @click="previewMode = false"
+                        <button @click="stopVideo(); previewMode = false"
                                 class="px-4 py-2 bg-neon-cyan text-black rounded-lg font-bold hover:bg-neon-cyan/80 transition-all">
                             <span x-text="t.buttons?.close || 'Close'"></span>
                         </button>
@@ -521,6 +779,10 @@
             window.dispatchEvent(new CustomEvent('pywebview-complete'));
         }
 
+        // Setup pywebview API aliases
+        window.updateLog = addLog;
+        window.onProcessingComplete = processingComplete;
+
         // Theme switcher function
         function switchTheme(themeName) {
             const themes = ['theme-slay', 'theme-sigma', 'theme-witch', 'theme-korpo', 'theme-coquette', 'theme-xp', 'theme-anime'];
@@ -549,6 +811,7 @@
         function brainrotApp() {
             return {
                 isLoading: true, // Show loading screen until config loads
+                userInputStarted: false, // Prevent timeout if user started interacting
                 mode: 'single',
                 overwrite: false,
                 transparent: false,
@@ -577,6 +840,8 @@
 
                 // Detection prompt
                 detectionPrompt: 'watermark',
+                showDropdown: false,
+                promptSuggestions: ['watermark', 'watermark logo', 'watermark Sora logo', 'watermark text', 'Getty Images', 'Shutterstock', 'Adobe Stock', 'iStock'],
 
                 // Preview modal state
                 previewMode: false,
@@ -587,37 +852,64 @@
                 previewSource: '',
                 previewError: null,
 
+                // Video player state
+                videoInfo: null, // {total_frames, fps, width, height, duration}
+                currentFrame: 0,
+                isPlaying: false,
+                playInterval: null,
+
                 // Video settings (two-pass processing)
-                detectionSkip: 1,
+                detectionSkip: 5,
                 fadeIn: 0,
                 fadeOut: 0,
+                processMode: 'auto', // 'auto', 'manual', 'hybrid'
+                brushSize: 30,
+                isDrawing: false,
+                drawingHistory: [],
+                ctx: null,
+                canvas: null,
+                fadeIn: 0,
+                fadeOut: 0,
+
+                // Manual Range Selection (Multi-segment support)
+                manualRanges: [], // Array of { start: number, end: number, maskData: string }
+                currentRangeIndex: -1, // Currently editing range (-1 = none)
+                manualRangeStart: 0,
+                manualRangeEnd: 0,
+                manualRangeActive: false,
 
                 
                 async init() {
                     // Store reference for global Python callbacks
                     window.appInstance = this;
 
-                    // Load UI config (themes, languages, version) from config.json
-                    try {
-                        const uiConfig = await fetch('config.json').then(r => r.json());
-                        this.appVersion = uiConfig.version || '0.0';
-                        this.availableThemes = uiConfig.themes || [];
-                        this.availableLanguages = uiConfig.languages || [];
-                    } catch (e) {
-                        console.log('Failed to load config.json, using defaults');
-                        this.appVersion = '0.0';
-                        this.availableThemes = [{ id: 'brainrot' }];
-                        this.availableLanguages = [{ id: 'brainrot', randomizable: true }, { id: 'en', randomizable: false }];
-                    }
-
                     // Helper to pick random from array
                     const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
-                    const randomizableThemes = this.availableThemes.map(t => t.id);
-                    const randomizableLangs = this.availableLanguages.filter(l => l.randomizable).map(l => l.id);
 
                     // Load config when pywebview is ready
                     const loadConfig = async () => {
                         if (!window.pywebview?.api) return;
+                        
+                        // Pre-fetch assets immediately when API is ready
+                        if (window.pywebview.api.fetch_assets) {
+                            pywebview.api.fetch_assets().catch(e => console.log("Asset fetch error:", e));
+                        }
+
+                        try {
+                            // 1. Load UI config
+                            const uiConfig = await pywebview.api.get_ui_config() || {};
+                            this.appVersion = uiConfig.version || '0.0';
+                            this.availableThemes = uiConfig.themes || [{ id: 'brainrot' }];
+                            this.availableLanguages = uiConfig.languages || [{ id: 'brainrot', randomizable: true }, { id: 'en', randomizable: false }];
+                        } catch (e) {
+                            console.log('Failed to load ui config:', e);
+                            this.availableThemes = [{ id: 'brainrot' }];
+                            this.availableLanguages = [{ id: 'brainrot', randomizable: true }, { id: 'en', randomizable: false }];
+                        }
+
+                        const randomizableThemes = this.availableThemes.map(t => t.id);
+                        const randomizableLangs = this.availableLanguages.filter(l => l.randomizable).map(l => l.id);
+
                         try {
                             const config = await pywebview.api.get_config() || {};
                             console.log('Config loaded:', config);
@@ -634,6 +926,20 @@
                             this.detectionSkip = config.detection_skip || 1;
                             this.fadeIn = config.fade_in || 0;
                             this.fadeOut = config.fade_out || 0;
+                            this.processMode = config.process_mode || 'auto';
+                            this.manualRangeStart = config.manual_range_start || 0;
+                            this.manualRangeEnd = config.manual_range_end || 0;
+                            this.manualRangeActive = config.manual_range_active || false;
+
+                            // Load multi-range settings (without maskData)
+                            if (config.manual_ranges && Array.isArray(config.manual_ranges)) {
+                                this.manualRanges = config.manual_ranges.map(r => ({
+                                    start: r.start || 0,
+                                    end: r.end || 0,
+                                    maskData: null  // Mask data is not persisted to config
+                                }));
+                                this.currentRangeIndex = config.current_range_index || -1;
+                            }
 
                             // Theme & Language (always load, use saved or pick random)
                             this.theme = config.theme || pickRandom(randomizableThemes);
@@ -661,43 +967,33 @@
                         window.addEventListener('pywebviewready', loadConfig);
                         // Fallback timeout in case pywebview event never fires
                         setTimeout(() => {
-                            if (this.isLoading) {
+                            if (this.isLoading && !this.userInputStarted) {
                                 console.log('Pywebview timeout, using random config');
-                                this.theme = pickRandom(randomizableThemes);
-                                this.lang = pickRandom(randomizableLangs);
+                                this.availableThemes = [{ id: 'brainrot' }];
+                                this.availableLanguages = [{ id: 'brainrot', randomizable: true }, { id: 'en', randomizable: false }];
+                                this.theme = 'brainrot';
+                                this.lang = 'brainrot';
                                 switchTheme(this.theme);
                                 this.switchLang(this.lang);
                                 this.isLoading = false;
                             }
-                        }, 3000);
+                        }, 15000);
                     }
 
-                    // Listen for pywebview events (guard against duplicate listeners when window reloads)
-                    if (window.__pywebviewLogHandler) {
-                        window.removeEventListener('pywebview-log', window.__pywebviewLogHandler);
-                    }
-                    window.__pywebviewLogHandler = (e) => {
-                        this.addLogEntry(e.detail.msg, e.detail.color);
+                    // Listen for pywebview direct calls from Python
+                    window.updateLog = (msg, color) => {
+                        this.addLogEntry(msg, color || "text-neon-cyan");
                     };
-                    window.addEventListener('pywebview-log', window.__pywebviewLogHandler);
 
-                    if (window.__pywebviewProgressHandler) {
-                        window.removeEventListener('pywebview-progress', window.__pywebviewProgressHandler);
-                    }
-                    window.__pywebviewProgressHandler = (e) => {
-                        this.progress = e.detail.percent;
+                    window.updateProgress = (percent) => {
+                        this.progress = percent;
                     };
-                    window.addEventListener('pywebview-progress', window.__pywebviewProgressHandler);
 
-                    if (window.__pywebviewCompleteHandler) {
-                        window.removeEventListener('pywebview-complete', window.__pywebviewCompleteHandler);
-                    }
-                    window.__pywebviewCompleteHandler = () => {
+                    window.onProcessingComplete = () => {
                         this.processing = false;
                         this.progress = 100;
                         this.addLogEntry(this.t.logs?.done || "Done! File processed successfully.", "text-neon-pink font-bold");
                     };
-                    window.addEventListener('pywebview-complete', window.__pywebviewCompleteHandler);
 
                     // Get static info once (CUDA, FFmpeg, GPU)
                     this.loadStaticInfo();
@@ -707,7 +1003,7 @@
 
                 // Auto-save config (debounced)
                 _saveTimeout: null,
-                _configLoaded: false,  // Block saves until config is loaded
+                _configLoaded: false,  // Block saves until config loaded
                 saveConfigDebounced() {
                     if (!this._configLoaded) return;  // Don't save until config loaded
                     clearTimeout(this._saveTimeout);
@@ -758,10 +1054,9 @@
 
                 async browseInput() {
                     const picker =
-                        window.pywebview?.api?.browse_file ||
-                        (this.mode === 'single'
+                        this.mode === 'single'
                             ? window.pywebview?.api?.browse_file
-                            : window.pywebview?.api?.browse_folder);
+                            : window.pywebview?.api?.browse_folder;
 
                     if (!picker) {
                         this.addLogEntry(this.t.logs?.api_error || "API not available. Please run via run.bat/run.sh", "text-error");
@@ -798,6 +1093,22 @@
                         return;
                     }
 
+                    // Preview requirement check for manual/hybrid modes
+                    if ((this.processMode === 'manual' || this.processMode === 'hybrid') && !this.previewImage) {
+                        this.addLogEntry("⚠️ 수동/하이브리드 모드에서는 먼저 '검지 미리보기' 버튼을 클릭해야 합니다!", "text-yellow-400");
+                        return;
+                    }
+
+                    // Validate multi-range setup
+                    if ((this.processMode === 'manual' || this.processMode === 'hybrid') && this.manualRanges.length > 0) {
+                        const hasInvalidRange = this.manualRanges.some(r => !r.maskData);
+                        if (hasInvalidRange) {
+                            if (!confirm("일부 구간에 마스크가 설정되지 않았습니다. 계속하시겠습니까?")) {
+                                return;
+                            }
+                        }
+                    }
+
                     // Check for video + transparency warning
                     if (this.isVideoFile(this.inputPath) && this.transparent) {
                         this.addLogEntry(this.t.logs?.ghost_video_warning || "Ghost mode doesn't work with videos. Turning it off.", "text-yellow-400");
@@ -823,6 +1134,33 @@
                         }
                     }, 2000);
 
+                    // Save current range mask before processing
+                    if (this.currentRangeIndex >= 0) {
+                        this.saveCurrentRangeMask();
+                    }
+
+                    // Prepare mask data (support both legacy single mask and multi-range)
+                    let manualMaskData = null;
+                    let manualRangesData = [];
+
+                    if (this.processMode === 'manual' || this.processMode === 'hybrid') {
+                        if (this.manualRanges.length > 0) {
+                            // Multi-range mode
+                            manualRangesData = this.manualRanges.map(r => ({
+                                start: r.start || 0,
+                                end: r.end || 0,
+                                maskData: r.maskData || null
+                            }));
+                            this.addLogEntry(`다중 구간 모드: ${manualRangesData.length}개 구간 처리`, 'text-neon-cyan');
+                        } else {
+                            // Legacy single mask mode
+                            const maskCanvas = document.getElementById('maskCanvas');
+                            if (maskCanvas) {
+                                manualMaskData = maskCanvas.toDataURL();
+                            }
+                        }
+                    }
+
                     if (window.pywebview && window.pywebview.api) {
                         try {
                             const result = await pywebview.api.start_processing({
@@ -838,6 +1176,14 @@
                                 detection_skip: parseInt(this.detectionSkip) || 1,
                                 fade_in: parseFloat(this.fadeIn) || 0,
                                 fade_out: parseFloat(this.fadeOut) || 0,
+                                process_mode: this.processMode,
+                                // Legacy single mask (fallback)
+                                manual_mask_data: manualMaskData,
+                                manual_range_start: parseInt(this.manualRangeStart) || 0,
+                                manual_range_end: parseInt(this.manualRangeEnd) || 0,
+                                manual_range_active: this.manualRangeActive,
+                                // New multi-range support
+                                manual_ranges: manualRangesData,
                                 // UI settings
                                 theme: this.theme,
                                 lang: this.lang
@@ -894,6 +1240,123 @@
                     });
                 },
 
+                // Video Player Functions
+                async loadVideoInfo() {
+                    if (!window.pywebview?.api || !this.isVideoFile(this.inputPath)) return;
+
+                    try {
+                        const info = await pywebview.api.get_video_info(this.inputPath);
+                        if (info && !info.error) {
+                            this.videoInfo = info;
+                            this.currentFrame = 0;
+                            this.addLogEntry(`비디오 정보 로드: ${info.total_frames} 프레임, ${info.fps.toFixed(2)} FPS`, 'text-neon-cyan');
+                        }
+                    } catch (e) {
+                        console.error('Failed to load video info:', e);
+                    }
+                },
+
+                async loadFrame(frameNumber, skipLoading = false) {
+                    if (!window.pywebview?.api || !this.videoInfo) return;
+
+                    // Prevent overlapping requests
+                    if (this._loadingFrame && !skipLoading) return;
+
+                    try {
+                        this._loadingFrame = true;
+                        if (!skipLoading) this.previewLoading = true;
+
+                        const result = await pywebview.api.get_video_frame(this.inputPath, frameNumber);
+
+                        if (result && !result.error) {
+                            this.previewImage = result.image;
+                            this.currentFrame = result.frame_number;
+                            this.previewSource = `Frame ${frameNumber}`;
+
+                            // Reinitialize canvas after image loads
+                            if (this.processMode === 'manual' || this.processMode === 'hybrid') {
+                                this.$nextTick(() => this.initManualCanvas());
+                            }
+                        } else {
+                            this.addLogEntry(`프레임 로드 실패: ${result.error}`, 'text-error');
+                        }
+                    } catch (e) {
+                        console.error('Failed to load frame:', e);
+                    } finally {
+                        this._loadingFrame = false;
+                        if (!skipLoading) this.previewLoading = false;
+                    }
+                },
+
+                async playVideo() {
+                    if (!this.videoInfo || this.isPlaying) return;
+
+                    this.isPlaying = true;
+                    const frameDelay = Math.max(100, 1000 / this.videoInfo.fps); // Min 100ms delay
+
+                    const playNextFrame = async () => {
+                        if (!this.isPlaying) return;
+
+                        if (this.currentFrame >= this.videoInfo.total_frames - 1) {
+                            this.stopVideo();
+                            return;
+                        }
+
+                        this.currentFrame++;
+                        await this.loadFrame(this.currentFrame, true); // Skip loading indicator for smooth playback
+
+                        if (this.isPlaying) {
+                            this.playInterval = setTimeout(playNextFrame, frameDelay);
+                        }
+                    };
+
+                    playNextFrame();
+                },
+
+                stopVideo() {
+                    this.isPlaying = false;
+                    if (this.playInterval) {
+                        clearTimeout(this.playInterval);
+                        this.playInterval = null;
+                    }
+                },
+
+                nextFrame() {
+                    if (!this.videoInfo) return;
+                    if (this.currentFrame < this.videoInfo.total_frames - 1) {
+                        this.loadFrame(this.currentFrame + 1);
+                    }
+                },
+
+                prevFrame() {
+                    if (!this.videoInfo) return;
+                    if (this.currentFrame > 0) {
+                        this.loadFrame(this.currentFrame - 1);
+                    }
+                },
+
+                jumpToFrame(frame) {
+                    if (!this.videoInfo) return;
+                    const targetFrame = Math.max(0, Math.min(frame, this.videoInfo.total_frames - 1));
+                    this.loadFrame(targetFrame);
+                },
+
+                setRangeStart() {
+                    if (this.currentRangeIndex >= 0 && this.currentRangeIndex < this.manualRanges.length) {
+                        this.manualRanges[this.currentRangeIndex].start = this.currentFrame;
+                        this.saveConfigDebounced();
+                        this.addLogEntry(`구간 ${this.currentRangeIndex + 1} 시작: 프레임 ${this.currentFrame}`, 'text-neon-cyan');
+                    }
+                },
+
+                setRangeEnd() {
+                    if (this.currentRangeIndex >= 0 && this.currentRangeIndex < this.manualRanges.length) {
+                        this.manualRanges[this.currentRangeIndex].end = this.currentFrame;
+                        this.saveConfigDebounced();
+                        this.addLogEntry(`구간 ${this.currentRangeIndex + 1} 종료: 프레임 ${this.currentFrame}`, 'text-neon-cyan');
+                    }
+                },
+
                 // Preview detection
                 async runPreview() {
                     if (!this.inputPath) {
@@ -941,6 +1404,160 @@
                     }
 
                     this.previewLoading = false;
+
+                    // Load video info if it's a video file
+                    if (this.isVideoFile(this.inputPath)) {
+                        await this.loadVideoInfo();
+                        // Load first frame for video
+                        if (this.videoInfo && !this.previewImage) {
+                            await this.loadFrame(0);
+                        }
+                    }
+
+                    if (this.previewImage && (this.processMode === 'manual' || this.processMode === 'hybrid')) {
+                        this.$nextTick(() => this.initManualCanvas());
+                    }
+                },
+
+                // Manual Mask Canvas Methods
+                initManualCanvas() {
+                    const canvas = document.getElementById('maskCanvas');
+                    const img = document.getElementById('previewImgEl');
+                    if (!canvas || !img || !img.naturalWidth) return;
+
+                    // Match canvas internal resolution to the intrinsic image size
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.strokeStyle = '#ec4899'; // Pink-500
+                    ctx.lineJoin = 'round';
+                    ctx.lineCap = 'round';
+                    
+                    this._drawingHistory = [];
+                },
+
+                startDrawing(e) {
+                    this.isDrawing = true;
+                    const canvas = document.getElementById('maskCanvas');
+                    const ctx = canvas.getContext('2d');
+                    const rect = canvas.getBoundingClientRect();
+                    
+                    // Save state for undo (use non-reactive array to prevent Alpine proxy from hanging on ImageData)
+                    this._drawingHistory = this._drawingHistory || [];
+                    this._drawingHistory.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+                    if (this._drawingHistory.length > 20) this._drawingHistory.shift();
+
+                    ctx.beginPath();
+                    // scale brush size relative to screen size versus canvas internal size
+                    const scaleX = canvas.width / rect.width;
+                    const scaleY = canvas.height / rect.height;
+                    ctx.lineWidth = this.brushSize * scaleX;
+                    ctx.moveTo((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
+                },
+
+                draw(e) {
+                    if (!this.isDrawing) return;
+                    const canvas = document.getElementById('maskCanvas');
+                    const ctx = canvas.getContext('2d');
+                    const rect = canvas.getBoundingClientRect();
+                    
+                    const scaleX = canvas.width / rect.width;
+                    const scaleY = canvas.height / rect.height;
+                    ctx.lineTo((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
+                    ctx.stroke();
+                },
+
+                stopDrawing() {
+                    this.isDrawing = false;
+                    // Auto-save mask to current range when user stops drawing
+                    if (this.currentRangeIndex >= 0) {
+                        this.saveCurrentRangeMask();
+                    }
+                },
+
+                clearManualMask() {
+                    const canvas = document.getElementById('maskCanvas');
+                    if (canvas) {
+                        const ctx = canvas.getContext('2d');
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        this._drawingHistory = [];
+                    }
+                },
+
+                undoManualMask() {
+                    if (this._drawingHistory && this._drawingHistory.length > 0) {
+                        const canvas = document.getElementById('maskCanvas');
+                        const ctx = canvas.getContext('2d');
+                        const lastState = this._drawingHistory.pop();
+                        ctx.putImageData(lastState, 0, 0);
+                    }
+                },
+
+                // Multi-Range Management Functions
+                addNewRange() {
+                    const newRange = {
+                        start: 0,
+                        end: 0,
+                        maskData: null
+                    };
+                    this.manualRanges.push(newRange);
+                    this.currentRangeIndex = this.manualRanges.length - 1;
+                    this.clearManualMask(); // Clear canvas for new mask
+                    this.saveConfigDebounced();
+                    this.addLogEntry(`새 구간 ${this.manualRanges.length} 추가됨 ✨`, 'text-neon-cyan');
+                },
+
+                editRange(idx) {
+                    // Save current mask to previous range before switching
+                    if (this.currentRangeIndex >= 0 && this.currentRangeIndex !== idx) {
+                        this.saveCurrentRangeMask();
+                    }
+
+                    this.currentRangeIndex = idx;
+
+                    // Load mask for this range
+                    const range = this.manualRanges[idx];
+                    const canvas = document.getElementById('maskCanvas');
+                    if (canvas && range.maskData) {
+                        const ctx = canvas.getContext('2d');
+                        const img = new Image();
+                        img.onload = () => {
+                            ctx.clearRect(0, 0, canvas.width, canvas.height);
+                            ctx.drawImage(img, 0, 0);
+                        };
+                        img.src = range.maskData;
+                    } else {
+                        this.clearManualMask();
+                    }
+
+                    this.addLogEntry(`구간 ${idx + 1} 편집 모드`, 'text-pink-400');
+                },
+
+                deleteRange(idx) {
+                    if (confirm(`구간 ${idx + 1}을(를) 삭제하시겠습니까?`)) {
+                        this.manualRanges.splice(idx, 1);
+                        if (this.currentRangeIndex === idx) {
+                            this.currentRangeIndex = -1;
+                            this.clearManualMask();
+                        } else if (this.currentRangeIndex > idx) {
+                            this.currentRangeIndex--;
+                        }
+                        this.saveConfigDebounced();
+                        this.addLogEntry(`구간 ${idx + 1} 삭제됨 🗑️`, 'text-gray-400');
+                    }
+                },
+
+                saveCurrentRangeMask() {
+                    if (this.currentRangeIndex >= 0 && this.currentRangeIndex < this.manualRanges.length) {
+                        const canvas = document.getElementById('maskCanvas');
+                        if (canvas) {
+                            const maskData = canvas.toDataURL();
+                            this.manualRanges[this.currentRangeIndex].maskData = maskData;
+                            this.saveConfigDebounced();
+                        }
+                    }
                 },
 
                 // Switch language
@@ -979,9 +1596,20 @@
                         detection_skip: parseInt(this.detectionSkip) || 1,
                         fade_in: parseFloat(this.fadeIn) || 0,
                         fade_out: parseFloat(this.fadeOut) || 0,
+                        process_mode: this.processMode,
+                        // Multi-range settings (excluding maskData to avoid bloating config file)
+                        manual_ranges: this.manualRanges.map(r => ({
+                            start: r.start,
+                            end: r.end,
+                            hasMask: !!r.maskData
+                        })),
+                        current_range_index: this.currentRangeIndex,
                         // Theme & Language
                         theme: this.theme,
-                        lang: this.lang
+                        lang: this.lang,
+                        manual_range_start: this.manualRangeStart,
+                        manual_range_end: this.manualRangeEnd,
+                        manual_range_active: this.manualRangeActive
                     };
                 }
             }

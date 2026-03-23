@@ -1,0 +1,135 @@
+{
+  "app": {
+    "title": "워터마크 제거 AI"
+  },
+  "modes": {
+    "label": "처리 모드",
+    "single": "단일 파일",
+    "single_tooltip": "이미지 또는 비디오 파일을 하나씩 처리합니다.",
+    "batch": "배치 (폴더)",
+    "batch_tooltip": "폴더 내의 모든 이미지/비디오를 한꺼번에 처리합니다."
+  },
+  "settings": {
+    "gaslight": {
+      "label": "파일 덮어쓰기",
+      "sublabel": "",
+      "tooltip": "기존 출력 파일을 건너뛰지 않고 덮어씁니다."
+    },
+    "ghost": {
+      "label": "투명 모드",
+      "sublabel": "(LoRA 학습용)",
+      "tooltip": "워터마크 영역을 채우는 대신 투명하게 만듭니다. LoRA 학습 데이터셋에 권장됩니다. (PNG/WEBP 전용)"
+    },
+    "sigma_detect": {
+      "label": "최대 감지 크기",
+      "tooltip": "이미지 대비 워터마크의 최대 크기(%)입니다. 이보다 큰 감지 결과는 무시됩니다."
+    },
+    "detection_prompt": {
+      "label": "감지 프롬프트",
+      "placeholder": "watermark",
+      "tooltip": "감지하고 제거할 대상을 입력하세요. 예: watermark, logo, text, signature 등"
+    },
+    "output_format": {
+      "label": "출력 형식",
+      "tooltip": "출력 파일 형식을 선택하세요. '자동'은 원본 형식을 유지합니다.",
+      "auto": "자동 (원본 유지)",
+      "png": "PNG (무손실)",
+      "jpg": "JPG (압축)",
+      "webp": "WEBP (최신)",
+      "mp4": "MP4 (비디오)",
+      "avi": "AVI (비디오)"
+    },
+    "process_mode": {
+      "label": "제거 방식",
+      "auto": "🤖 AI 자동",
+      "manual": "🎨 수동 마스크",
+      "hybrid": "⚙️ 하이브리드",
+      "tooltip": "AI 자동 감지, 직접 그리기(수동), 또는 두 방식을 합치는(하이버리드) 모드를 선택하세요."
+    }
+  },
+  "video_settings": {
+    "title": "비디오 설정",
+    "detection_skip": {
+      "label": "감지 건너뛰기",
+      "unit": "프레임",
+      "hint": "값이 클수록 처리 속도가 빠르지만, 짧은 워터마크를 놓칠 수 있습니다."
+    },
+    "fade_in": {
+      "label": "페이드 인 버퍼",
+      "hint": "워터마크가 나타나기 전부터 제거 영역을 확장합니다 (초 단위)."
+    },
+    "fade_out": {
+      "label": "페이드 아웃 버퍼",
+      "hint": "워터마크가 사라진 후까지 제거 영역을 확장합니다 (초 단위)."
+    }
+  },
+  "buttons": {
+    "preview": "🔍 감지 미리보기",
+    "preview_tooltip": "처리 전 AI가 무엇을 감지하는지 확인합니다. 경계 상자가 표시됩니다.",
+    "preview_loading": "🔄 감지 중...",
+    "start": "작업 시작",
+    "start_processing": "처리 중...",
+    "stop": "중지",
+    "browse": "찾아보기",
+    "try_again": "🔄 다시 시도",
+    "close": "닫기",
+    "copy_error": "📋 오류 복사"
+  },
+  "dropzone": {
+    "title": "파일을 여기로 드래그하세요",
+    "subtitle": "또는 클릭하여 찾아보기",
+    "video_hint": "비디오 파일 - 클릭하여 변경",
+    "image_hint": "클릭하여 변경"
+  },
+  "output": {
+    "placeholder": "출력 폴더 선택..."
+  },
+  "status_bar": {
+    "cuda": "CUDA",
+    "ffmpeg": "FFmpeg",
+    "ram": "RAM",
+    "on": "ON",
+    "off": "OFF",
+    "cpu_mode": "CPU 모드"
+  },
+  "preview_modal": {
+    "title": "감지 미리보기",
+    "prompt": "프롬프트:",
+    "detected": "감지됨:",
+    "source": "소스:",
+    "regions": "개 영역",
+    "bounding_boxes": "경계 상자 (BBox):",
+    "of_image": "% (전체 대비)",
+    "too_large": "(너무 큼, 무시됨)",
+    "loading": "미리보기 로딩 중...",
+    "loading_hint": "(첫 실행 시 약 1.5GB 모델 다운로드가 필요할 수 있습니다)"
+  },
+  "marquee": "WATERMARK REMOVER AI /// FLORENCE-2 및 LAMA 기반 /// AI로 워터마크 제거 ///",
+  "processing_status": [
+    "처리 중...",
+    "워터마크 감지 중...",
+    "인페인팅 적용 중...",
+    "거의 완료되었습니다...",
+    "워터마크 제거 중...",
+    "AI 모델 실행 중...",
+    "이미지 분석 중...",
+    "마무리 중..."
+  ],
+  "logs": {
+    "init": "시스템이 초기화되었습니다.",
+    "starting": "작업을 시작합니다...",
+    "first_run_hint": "(첫 실행 시 AI 모델 다운로드가 필요할 수 있습니다)",
+    "done": "완료! 파일이 성공적으로 처리되었습니다.",
+    "stopped": "사용자에 의해 중지되었습니다.",
+    "no_input": "입력 파일이 선택되지 않았습니다.",
+    "ghost_video_warning": "투명 모드는 비디오에서 작동하지 않습니다. 비활성화합니다.",
+    "no_ffmpeg": "FFmpeg를 찾을 수 없습니다. 비디오에 오디오가 포함되지 않습니다.",
+    "api_error": "API를 사용할 수 없습니다. run.bat 또는 run.sh로 실행해 주세요.",
+    "preview_failed": "미리보기 실패:",
+    "preview_result": "{total}개 영역 감지, {accepted}개 영역이 제거될 예정입니다.",
+    "cooking": "요리 중..."
+  },
+  "lang": {
+    "label": "언어"
+  }
+}

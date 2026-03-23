@@ -116,21 +116,7 @@ if errorlevel 1 (
 )
 echo   [OK] Base packages installed
 
-:: Install iopaint without dependencies
-echo   [*] Installing iopaint...
-if "%CHINA_MODE%"=="1" (
-    "%PYTHON_EXE%" -m pip install --upgrade iopaint --no-deps --no-cache-dir %PIP_MIRROR%
-) else (
-    "%PYTHON_EXE%" -m pip install --upgrade iopaint --no-deps --no-cache-dir
-)
-if errorlevel 1 (
-    echo   [X] Failed to install iopaint
-    pause
-    exit /b 1
-)
-echo   [OK] iopaint installed
-
-:: Install iopaint dependencies manually
+:: Install iopaint dependencies first
 echo   [*] Installing iopaint dependencies...
 if "%CHINA_MODE%"=="1" (
     "%PYTHON_EXE%" -m pip install pydantic typer einops omegaconf easydict yacs --no-cache-dir %PIP_MIRROR%
@@ -138,9 +124,8 @@ if "%CHINA_MODE%"=="1" (
     "%PYTHON_EXE%" -m pip install pydantic typer einops omegaconf easydict yacs --no-cache-dir
 )
 if errorlevel 1 (
-    echo   [X] Failed to install iopaint dependencies
-    pause
-    exit /b 1
+    echo   [!] Warning: Some iopaint dependencies failed to install
+    echo       Attempting individual installation...
 )
 
 :: Verify iopaint dependencies
@@ -166,12 +151,53 @@ if errorlevel 1 (
     "%PYTHON_EXE%" -c "import pydantic; import typer; import einops; import omegaconf; import easydict; import yacs; print('OK')" >nul 2>&1
     if errorlevel 1 (
         echo   [X] Could not install iopaint dependencies
-        echo       Please try running: pip install pydantic typer einops omegaconf easydict yacs
+        echo       Please try running fix_lama.bat or manually: pip install pydantic typer einops omegaconf easydict yacs
         pause
         exit /b 1
     )
 )
 echo   [OK] iopaint dependencies installed and verified
+
+:: Install iopaint without dependencies (after deps are ready)
+echo   [*] Installing iopaint...
+if "%CHINA_MODE%"=="1" (
+    "%PYTHON_EXE%" -m pip install --upgrade iopaint --no-deps --no-cache-dir %PIP_MIRROR%
+) else (
+    "%PYTHON_EXE%" -m pip install --upgrade iopaint --no-cache-dir
+)
+if errorlevel 1 (
+    echo   [!] Failed to install iopaint, trying alternative method...
+    if "%CHINA_MODE%"=="1" (
+        "%PYTHON_EXE%" -m pip install iopaint --no-cache-dir --force-reinstall %PIP_MIRROR%
+    ) else (
+        "%PYTHON_EXE%" -m pip install iopaint --no-cache-dir --force-reinstall
+    )
+    if errorlevel 1 (
+        echo   [X] Failed to install iopaint
+        echo       Please try running fix_lama.bat
+        pause
+        exit /b 1
+    )
+)
+
+:: Verify iopaint installation
+"%PYTHON_EXE%" -c "import iopaint; print('OK')" >nul 2>&1
+if errorlevel 1 (
+    echo   [!] iopaint import failed, attempting reinstall...
+    if "%CHINA_MODE%"=="1" (
+        "%PYTHON_EXE%" -m pip install iopaint --no-cache-dir --force-reinstall %PIP_MIRROR%
+    ) else (
+        "%PYTHON_EXE%" -m pip install iopaint --no-cache-dir --force-reinstall
+    )
+    "%PYTHON_EXE%" -c "import iopaint; print('OK')" >nul 2>&1
+    if errorlevel 1 (
+        echo   [X] Could not verify iopaint installation
+        echo       Please try running fix_lama.bat
+        pause
+        exit /b 1
+    )
+)
+echo   [OK] iopaint installed and verified
 
 :: Download LaMA model
 echo.
@@ -181,15 +207,41 @@ set LAMA_FILE=%LAMA_DIR%\big-lama.pt
 
 if not exist "%LAMA_FILE%" (
     if not exist "%LAMA_DIR%" mkdir "%LAMA_DIR%"
-    powershell -Command "Invoke-WebRequest -Uri 'https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt' -OutFile '%LAMA_FILE%' -UseBasicParsing"
+
+    echo       Attempting to download from GitHub...
+    powershell -Command "try { Invoke-WebRequest -Uri 'https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt' -OutFile '%LAMA_FILE%' -UseBasicParsing -TimeoutSec 300 } catch { exit 1 }"
+
     if exist "%LAMA_FILE%" (
-        echo   [OK] LaMA model ready
+        echo   [OK] LaMA model downloaded successfully
     ) else (
-        echo   [!] Warning: Could not download LaMA model
-        echo       It will be downloaded on first use
+        echo   [!] Warning: Direct download failed, trying alternative method...
+
+        :: Try using iopaint download command
+        "%PYTHON_EXE%" -m iopaint download --model lama >nul 2>&1
+        if errorlevel 1 (
+            echo   [!] Warning: Could not download LaMA model automatically
+            echo       The model will be downloaded on first use
+            echo       If download fails during first use, try running fix_lama.bat
+        ) else (
+            echo   [OK] LaMA model downloaded via iopaint
+        )
     )
 ) else (
     echo   [OK] LaMA model already exists
+
+    :: Verify file size (should be around 196MB)
+    for %%A in ("%LAMA_FILE%") do set LAMA_SIZE=%%~zA
+    if !LAMA_SIZE! LSS 100000000 (
+        echo   [!] Warning: LaMA model file seems too small, may be corrupted
+        echo       Attempting to re-download...
+        del "%LAMA_FILE%"
+        powershell -Command "try { Invoke-WebRequest -Uri 'https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt' -OutFile '%LAMA_FILE%' -UseBasicParsing -TimeoutSec 300 } catch { exit 1 }"
+        if exist "%LAMA_FILE%" (
+            echo   [OK] LaMA model re-downloaded successfully
+        ) else (
+            echo   [!] Re-download failed, will try on first use
+        )
+    )
 )
 
 :: Download Florence-2 model
